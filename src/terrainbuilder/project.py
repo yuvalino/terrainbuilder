@@ -18,8 +18,8 @@ The file (paths are relative to its folder; see the README for every key):
     heightfield = "source/heightfield.asc"
 
     [imagery]
-    satellite = "source/satellite.bmp"
-    mask = "source/layermask.bmp"
+    satellite = "source/satellite.png"
+    mask = "source/layermask.png"
     layers_cfg = "source/layers.cfg"
     tile_size = 512                 # pixels
     overlap = 16                    # pixels wanted

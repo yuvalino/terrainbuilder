@@ -100,8 +100,8 @@ cell_size = 10.0                # metres between samples
 heightfield = "source/heightfield.asc"
 
 [imagery]
-satellite = "source/satellite.bmp"
-mask = "source/layermask.bmp"
+satellite = "source/satellite.png"
+mask = "source/layermask.png"
 layers_cfg = "source/layers.cfg"
 tile_size = 512                 # pixels
 overlap = 16                    # pixels wanted; the actual overlap follows from the tile grid
@@ -128,7 +128,7 @@ file = "source/objects/buildings.txt"
 | `[terrain] grid_size` | required | Height samples per side |
 | `[terrain] cell_size` | required | Metres between samples |
 | `[terrain] heightfield` | | ESRI ASCII grid (`.asc`) with `grid_size` x `grid_size` samples |
-| `[imagery] satellite` | | Satellite image, `.bmp` (24 or 32 bit, uncompressed) or `.png`, square |
+| `[imagery] satellite` | | Satellite image, `.png` or `.bmp` (24 or 32 bit, uncompressed), square |
 | `[imagery] mask` | | Surface-mask image, same formats |
 | `[imagery] normal` | | Optional satellite normal map |
 | `[imagery] layers_cfg` | | The surfaces: `class Layers` and `class Legend` |
