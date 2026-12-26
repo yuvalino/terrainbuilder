@@ -1,10 +1,17 @@
+import struct
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from terrainbuilder import Project, ProjectError, models
 from terrainbuilder.layers import LayersResult
 
-from conftest import data_path, read_world
+from conftest import read_world
+
+#: a small made-up model, binarised by DayZ's own tool (from bisbox's tests); its bounding centre is 0, 0, 0
+MODEL = Path(__file__).parent / "data" / "binarised.p3d"
+CENTRE_AT = 120                       # where the header states it
 
 
 def test_what_counts_as_a_model_path():
@@ -93,11 +100,13 @@ def test_a_model_that_cannot_be_placed_stops_the_build(folder, monkeypatch):
     assert "a.txt" in str(e.value) and "unbinarised" in str(e.value)
 
 
-@pytest.mark.data
-def test_a_real_binarised_model():
-    path = data_path("DZ", "rocks", "rock_apart1.p3d")
-    if not path.exists():
-        pytest.skip(f"sample data not available: {path}")
-    centre = models._read(path)
-    assert len(centre) == 3 and all(isinstance(v, float) for v in centre)
-    assert all(round(v, 6) == v for v in centre)
+def test_bounding_centre_of_a_binarised_model(tmp_path):
+    assert models._read(MODEL) == (0.0, 0.0, 0.0)
+    data = bytearray(MODEL.read_bytes())
+    struct.pack_into("<3f", data, CENTRE_AT, 1.23456789, -2.5, 0.25)
+    path = tmp_path / "moved.p3d"
+    path.write_bytes(data)
+    assert models._read(path) == (1.234568, -2.5, 0.25)         # to six decimals, as template libraries
+    path.write_bytes(b"not a model")
+    with pytest.raises(models.ModelError, match="cannot read"):
+        models._read(path)

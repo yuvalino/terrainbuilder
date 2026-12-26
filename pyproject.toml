@@ -37,4 +37,3 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-markers = ["data: needs the sample terrain on the work drive (skipped when it is missing)"]

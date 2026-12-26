@@ -204,5 +204,3 @@ larger than one terrain cell) follow the same rules but are not checked against 
 pip install -e .[dev]
 pytest
 ```
-
-Tests marked `data` compare against a sample terrain on the work drive and are skipped without it.

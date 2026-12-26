@@ -1,5 +1,5 @@
+import re
 import struct
-import subprocess
 import zlib
 from pathlib import Path
 
@@ -592,100 +592,44 @@ def test_overhanging_tiles_skip_cells_outside_the_map(tiny):
     assert (res.material_index[2:, 4:] == 3).all() and (res.material_index[:2, 4:] == 4).all()
 
 
-# --------------------------------------------------------------------------
-# sample data: P:\ngs\isoladicapraia
-# --------------------------------------------------------------------------
+def test_tiles_and_materials_describe_the_mask(tiny):
+    """Tiles of one to five surfaces, with overlap and past the map's edge: what the written mask
+    tiles and material names say is on the ground is what the mask image has there."""
+    root = tiny[0].root
+    colours = [(255, 255, 0), (0, 255, 0), (255, 0, 0), (0, 255, 255), (255, 0, 255)]
+    classes, legend = "", ""
+    for i, c in enumerate(colours):
+        (root / "t" / f"s{i}.rvmat").write_text(RVMAT % (f"s{i}", f"s{i}"))
+        classes += f'class s{i} {{ texture = "t\\s{i}_mco.paa"; material = "t\\s{i}.rvmat"; }};\n'
+        legend += "s%d[] = {{%d,%d,%d}};\n" % (i, *c)
+    cfg = root / "t" / "five.cfg"
+    cfg.write_text("class Layers {\n%s};\nclass Legend {\npicture = \"t\\five.png\";\nclass Colors {\n%s};\n};\n"
+                   % (classes, legend))
+    png.write_png(root / "t" / "five.png", np.repeat(np.array(colours, np.uint8)[None], 2, 0))
 
-#: the repository state the sample's tiles were generated from
-SAMPLE_COMMIT = "74cf70e"
-
-#: corners, edges, interior, and tiles of 2, 3, 4 and 5 surfaces
-SAMPLE_TILES = [(0, 0), (21, 0), (0, 21), (21, 21), (10, 0), (0, 10), (21, 10), (10, 21),
-                (10, 10), (10, 11), (14, 3), (11, 12), (11, 2), (10, 1), (12, 2), (9, 14)]
-
-
-@pytest.fixture(scope="module")
-def sample(capraia_dir, tmp_path_factory):
-    """Settings, sources and a resolver that serves the surface materials of generation time."""
-    for f in ("source/satellite.bmp", "source/layermask.bmp", "source/layers.cfg", "data/layers"):
-        if not (capraia_dir / f).exists():
-            pytest.skip(f"sample data not available: {capraia_dir / f}")
-    mats = tmp_path_factory.mktemp("materials")
-
-    def resolve(game_path):
-        rel = game_path.replace("/", "\\").lstrip("\\")
-        if rel.lower().endswith(".rvmat"):
-            name = rel.split("\\")[-1]
-            p = mats / name
-            if not p.exists():
-                try:
-                    r = subprocess.run(["git", "-C", str(capraia_dir), "show", f"{SAMPLE_COMMIT}:data/{name}"],
-                                       capture_output=True, check=True)
-                except (OSError, subprocess.CalledProcessError) as e:
-                    pytest.skip(f"cannot read {name} of commit {SAMPLE_COMMIT}: {e}")
-                p.write_bytes(r.stdout)
-            return p
-        return capraia_dir.parents[1].joinpath(*rel.split("\\"))
-
-    settings = tl.LayerSettings.from_values(1024, 10.0, 48, output_root=r"p:\ngs\isoladicapraia")
-    src = capraia_dir / "source"
-    return dict(settings=settings, satellite=src / "satellite.bmp", mask=src / "layermask.bmp",
-                cfg=src / "layers.cfg", resolve=resolve, ref=capraia_dir / "data" / "layers")
-
-
-def _compare_with_reference(res, ref, tiles):
-    """Every written file equals Terrain Builder's; returns counts per kind."""
-    counts = {"S": 0, "M": 0, "P": 0}
-    for p in res.files:
-        theirs = (ref / p.name).read_bytes()
-        ours = p.read_bytes()
-        kind = p.name[0]
-        if kind == "M" and ours != theirs:           # pixel-exact is what is required of mask tiles
-            assert np.array_equal(png.decode_png(ours), png.decode_png(theirs)), p.name
-        else:
-            assert ours == theirs, p.name
-        counts[kind] += 1
-    # and nothing is missing: the reference has no other rvmat for these tiles
-    expected = {f.name for x, y in tiles for f in ref.glob(f"P_{x:03d}-{y:03d}*.rvmat")}
-    assert {p.name for p in res.files if p.name[0] == "P"} == expected
-    return counts
-
-
-@pytest.mark.data
-def test_capraia_tiles(sample, capraia_wrp, tmp_path):
-    res = tl.generate_layers(sample["settings"], sample["satellite"], sample["mask"], sample["cfg"], tmp_path,
-                             tiles=SAMPLE_TILES, resolve=sample["resolve"])
-    assert res.grid == tl.TileGrid(22, 480, 512, 16, 10240)
-    counts = _compare_with_reference(res, sample["ref"], SAMPLE_TILES)
-    assert counts["S"] == counts["M"] == len(SAMPLE_TILES) and counts["P"] > 50
-    assert sorted(len(v) for v in res.tile_slots.values()).count(5) >= 2
+    # 32 x 32 cells of 8 px; one surface in the west, more and more of them towards the east
+    rng = np.random.default_rng(11)
+    cells = np.array([[rng.integers(0, 1 + x * 5 // 32) for x in range(32)] for _ in range(32)])
+    ground = cells.repeat(8, 0).repeat(8, 1)                    # surface of every pixel, row 0 = north
+    s = tl.LayerSettings.from_values(32, 1.0, 6, layers_prefix="x", root=root, out_dir=tiny[0].out_dir)
+    res = tl.generate_layers(s, None, np.array(colours, np.uint8)[ground], cfg)
+    g = res.grid
+    assert g.offset > 0 and g.n * 6 > 32                        # tiles overlap, the last ones overhang
     assert {len(v) for v in res.tile_slots.values()} == {1, 2, 3, 4, 5}
-    # mask pixels against the decoded reference, independent of the PNG writer
-    grid = res.grid
-    mask = tl.read_bmp(sample["mask"])
-    table = tl.build_colour_table(
-        tl.legend_palette(png.read_png(sample["resolve"](r"ngs\isoladicapraia\source\map_legend.png"))),
-        tl.read_layer_set(sample["cfg"], sample["resolve"]).pure_colors)
-    for x, y in [(10, 1), (9, 14), (21, 21)]:
-        mt = tl.mask_tile(mask, grid, x, y, table, 6)
-        assert np.array_equal(mt.pixels, png.read_png(sample["ref"] / tl.mask_name(x, y)))
-    # material grid: same name per cell as the WRP (the numbering differs for a subset)
-    ours = np.array(res.materials, dtype=object)[res.material_index]
-    theirs = np.array(capraia_wrp.materials, dtype=object)[capraia_wrp.material_index]
-    done = res.material_index != 0
-    # the last tile row and column hang over the map edge: only 16 of their 48 cells are on the map
-    assert done.sum() == 11 * 48 * 48 + 4 * 48 * 16 + 16 * 16
-    assert (ours[done] == theirs[done]).all()
 
+    slot_of = {(0, 0, 0): 0, (255, 0, 0): 1, (0, 255, 0): 2}
+    for (x, y), slots in res.tile_slots.items():
+        left, top = g.origin(x, y)
+        cols = np.clip(np.arange(left, left + g.tile), 0, 255)  # past the edge the border repeats
+        rows = np.clip(np.arange(top, top + g.tile), 0, 255)
+        pixels = png.read_png(Path(s.out_dir) / tl.mask_name(x, y)).reshape(-1, 4).tolist()
+        found = [slots[slot_of[tuple(p[:3])] if p[2] == 0 else 3 if p[3] > 191 else 4] for p in pixels]
+        assert np.array_equal(np.reshape(found, (g.tile, g.tile)), ground[np.ix_(rows, cols)]), (x, y)
 
-@pytest.mark.data
-def test_capraia_full_map_slow(sample, capraia_wrp, tmp_path):
-    """All 484 tiles and the whole material grid (about 20 s; deselect with ``-k "not slow"``)."""
-    res = tl.generate_layers(sample["settings"], sample["satellite"], sample["mask"], sample["cfg"], tmp_path,
-                             resolve=sample["resolve"])
-    tiles = [(x, y) for y in range(22) for x in range(22)]
-    counts = _compare_with_reference(res, sample["ref"], tiles)
-    assert counts == {"S": 484, "M": 484, "P": 1774}
-    assert res.materials == list(capraia_wrp.materials)
-    assert res.material_index.shape == capraia_wrp.material_index.shape == (1024, 1024)
-    assert np.array_equal(res.material_index, capraia_wrp.material_index)
+    for row in range(32):                                       # material rows count from the south
+        for col in range(32):
+            name = res.materials[res.material_index[row, col]]
+            x, y = col // 6, (31 - row) // 6
+            assert name.startswith(rf"x\P_{x:03d}-{y:03d}_")
+            named = {int(n) for n in re.findall(r"_L(\d\d)", name)}
+            assert cells[31 - row, col] in named and named <= set(res.tile_slots[x, y])

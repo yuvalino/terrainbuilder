@@ -11,7 +11,7 @@ from terrainbuilder import export as tx
 from terrainbuilder import wrp
 from terrainbuilder.wrp import OBJECT_DTYPE
 
-from conftest import data_path, read_world
+from conftest import read_world
 
 f32 = np.float32
 
