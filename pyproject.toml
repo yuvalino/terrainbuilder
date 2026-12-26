@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "terrainbuilder"
+version = "0.0.1"
+description = "Build a Bohemia terrain from plain sources: satellite and mask tiles, tile materials and the world file, from a terrainbuilder.toml"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "yuvalino" }]
+keywords = ["dayz", "arma", "bohemia", "terrain builder", "terrain", "wrp", "modding"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Games/Entertainment",
+    "Topic :: Software Development :: Build Tools",
+]
+dependencies = ["numpy>=1.24", "paa>=0.0.1"]
+
+[project.urls]
+Homepage = "https://github.com/yuvalino/terrainbuilder"
+Issues = "https://github.com/yuvalino/terrainbuilder/issues"
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+terrainbuilder = "terrainbuilder.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["data: needs the sample terrain on the work drive (skipped when it is missing)"]
