@@ -153,13 +153,16 @@ def test_tiles_as_textures(folder):
     assert sat.format is paa.Format.DXT1 and sat.size == (16, 16)
     mask = paa.read(folder / "data" / "layers" / "M_001_000_lca.paa")
     assert mask.format is paa.Format.DXT5
-    # the tile materials still name the .png, and an unchanged step is skipped
+    # the tile materials name the textures, and an unchanged step is skipped
     text = (folder / "data" / "layers" / _names(folder, "P_001-000*.rvmat")[0]).read_bytes()
-    assert b"m_001_000_lca.png" in text
+    assert b"m_001_000_lca.paa" in text and b"s_001_000_lco.paa" in text and b".png" not in text
     assert Project.load(folder).build(["satellite", "layermask"])["satellite"]["cached"]
     toml.write_text(toml.read_text().replace("sat_grid_cell_size = 4", 'sat_grid_cell_size = 4\nformat = "both"'))
     assert not Project.load(folder).build(["satellite"])["satellite"]["cached"]
     assert len(_names(folder, "S_*.png")) == 4 and len(_names(folder, "S_*.paa")) == 4
+    Project.load(folder).build(["layermask"])
+    text = (folder / "data" / "layers" / _names(folder, "P_001-000*.rvmat")[0]).read_bytes()
+    assert b"m_001_000_lca.png" in text                      # with both kinds: as Terrain Builder names them
 
 
 def test_bad_image_format(folder):

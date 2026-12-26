@@ -44,6 +44,7 @@ from . import export as _export
 from . import layers as _layers
 from .cache import Cache, make_key
 from .export import OBJECT_RECORD_DTYPE
+from .models import ModelError, ModelReader, is_model_path
 from .sources import Template, read_asc, read_objects, read_template_libs
 
 __all__ = ["ProjectError", "ObjectLayer", "Project", "DEFAULT_FILE", "TARGETS"]
@@ -55,7 +56,7 @@ DEFAULT_FILE = "terrainbuilder.toml"
 TARGETS = ("satellite", "layermask", "wrp")
 
 #: changes whenever a new version would write different files from the same input
-_CACHE_FORMAT = 1
+_CACHE_FORMAT = 2
 
 _KNOWN = {
     "mapframe": {"name", "output", "game_path", "easting", "northing", "drive"},
@@ -290,8 +291,13 @@ class Project:
     def objects(self, templates: dict[str, Template] | None = None):
         """``(layers, templates, missing)``: the layers as :func:`terrainbuilder.export.export_wrp`
         takes them, the list of templates their records index, and the names no template
-        library has with their object counts (those objects are left out of the world file)."""
+        library has with their object counts (those objects are left out of the world file).
+
+        A name that ends with ``.p3d`` and is in no library is a model path: what its placement
+        needs is read from the model (see :mod:`terrainbuilder.models`)."""
         library = self.templates() if templates is None else templates
+        drive = self.drive or Path(PureWindowsPath(str(self.output)).anchor or ".")
+        models = ModelReader(drive, self.cache_dir / "models.json")
         used: list[Template] = []
         index: dict[str, int] = {}
         missing: dict[str, int] = {}
@@ -303,6 +309,11 @@ class Project:
                 key = name.lower()
                 if key not in index:
                     t = library.get(key)
+                    if t is None and is_model_path(name):
+                        try:
+                            t = models.template(name)
+                        except ModelError as e:
+                            raise ProjectError(f"{layer.file}: {e}") from None
                     if t is None:
                         index[key] = -1
                     else:
@@ -318,6 +329,7 @@ class Project:
             for i in np.flatnonzero(local < 0):
                 missing[src.names[i]] = missing.get(src.names[i], 0) + int((src.name_index == i).sum())
             layers.append((number, layer.hidden, records))
+        models.save()
         return layers, used, missing
 
     def export_wrp(self, path=None, *, layers: _layers.LayersResult | None = None, **options) -> dict:

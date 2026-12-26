@@ -26,7 +26,8 @@ bytes, and the world file has the same layout and numbers.
 pip install terrainbuilder
 ```
 
-Python 3.11 or later; it needs numpy and [paa](https://github.com/yuvalino/paa).
+Python 3.11 or later; it needs numpy, [paa](https://github.com/yuvalino/paa) and
+[bisbox](https://github.com/yuvalino/bisbox).
 
 ## Use
 
@@ -153,8 +154,9 @@ The satellite and mask tiles are written as `.paa` textures, with the
 [paa](https://github.com/yuvalino/paa) package. They are the same files the game's own converter
 makes from `.png` tiles, so nothing else has to convert them.
 
-`format = "png"` in `[imagery]` writes plain pictures instead, and `"both"` writes the two. The tile materials name the `.png` files either way, as
-Terrain Builder writes them; the packer turns those names into `.paa`.
+`format = "png"` in `[imagery]` writes plain pictures instead, and `"both"` writes the two. The
+tile materials name the tiles as `.paa`; with `"png"` or `"both"` they name the `.png` files, as
+Terrain Builder writes them, and the packer turns those names into `.paa`.
 
 ## Sources
 
@@ -168,6 +170,16 @@ Angles are degrees, `height` is metres above the terrain. The position is the on
 Builder shows and exports for an object: the model's bounding centre when its template has
 AutoCenter, its origin otherwise. Layers are numbered in the order they are listed, and objects
 in the order of their lines; both numbers make up the object id in the world file.
+
+A line can also name a model itself, by its game path:
+
+```
+"dz\rocks\rock_apart1.p3d";easting;northing;yaw;pitch;roll;scale;height;
+```
+
+Then no template is needed: what the placement needs is read from the model. This works for
+binarised models, which state their bounding centre; an unbinarised model still needs a template.
+Both ways place a model at exactly the same spot, and a file can mix them.
 
 **Template libraries** map a template name to its model and carry the model's bounding centre,
 AutoCenter flag and scale. An object whose name no library has is left out, and `wrp` lists such

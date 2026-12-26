@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Games/Entertainment",
     "Topic :: Software Development :: Build Tools",
 ]
-dependencies = ["numpy>=1.24", "paa>=0.0.1"]
+dependencies = ["numpy>=1.24", "paa>=0.0.3", "bisbox>=0.0.4"]
 
 [project.urls]
 Homepage = "https://github.com/yuvalino/terrainbuilder"

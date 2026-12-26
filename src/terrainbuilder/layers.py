@@ -883,8 +883,11 @@ def _fmt(v) -> str:
 
 
 def rvmat_text(settings: LayerSettings, grid: TileGrid, x: int, y: int,
-               slot_layers: Sequence[int], layer_set: LayerSet) -> bytes:
+               slot_layers: Sequence[int], layer_set: LayerSet, image_ext: str = ".png") -> bytes:
     """Bytes of the tile material for tile (x, y).
+
+    ``image_ext`` is the extension the tile images are named with: ``".png"`` as Terrain Builder
+    writes it, or ``".paa"`` when the tiles are written as textures.
 
     ``slot_layers`` has one entry per slot of the tile: the layer index, or -1 for a slot this
     material does not use.  Lines end with CR LF, indentation is one tab, numbers are the
@@ -907,6 +910,9 @@ def rvmat_text(settings: LayerSettings, grid: TileGrid, x: int, y: int,
     world = (k, 0, 0, 0, 0, f32(np.sqrt(np.abs(neg * k))), 0, neg, 0, pos_x, pos_y, 0)
     L: list[str] = []
 
+    def tile(name: str) -> str:
+        return rel + (name[:-4] + image_ext).lower()
+
     def arr(name, vals):
         L.append("%s[]={%s};" % (name, ",".join(_fmt(v) for v in vals)))
 
@@ -925,8 +931,8 @@ def rvmat_text(settings: LayerSettings, grid: TileGrid, x: int, y: int,
     arr("emmisive", layer_set.emmisive)
     arr("specular", (0, 0, 0, 0))
     L.append("specularPower=0;")
-    stage(0, rel + satellite_name(x, y).lower(), 3)
-    stage(1, rel + mask_name(x, y, mm).lower(), 4)
+    stage(0, tile(satellite_name(x, y)), 3)
+    stage(1, tile(mask_name(x, y, mm)), 4)
     texgen(3, "worldPos", world)
     texgen(4, "worldPos", world)
     texgen(0, "tex", layer_set.texgen0)
@@ -943,7 +949,7 @@ def rvmat_text(settings: LayerSettings, grid: TileGrid, x: int, y: int,
             stage(num + 1, layers[l].stage2 if l >= 0 else "", 2)
             num += 2
         if mm == 5:
-            stage(14, rel + normal_name(x, y, settings.normal_suffix).lower(), 3)
+            stage(14, tile(normal_name(x, y, settings.normal_suffix)), 3)
     else:
         bits = sum(1 << i for i, l in enumerate(slot_layers) if l >= 0)
         L.append('PixelShaderID="Terrain%d";' % bits)
@@ -1028,8 +1034,9 @@ def generate_layers(settings: LayerSettings, satellite, mask, layers_cfg, out_di
     ``workers``
         number of threads; tiles are independent and the result does not depend on it.
     ``image_format``
-        ``"png"`` (default here), ``"paa"`` (the tiles as textures) or ``"both"``.  The tile materials name the ``.png`` either way, as Terrain
-        Builder writes them.
+        ``"png"`` (default here), ``"paa"`` (the tiles as textures) or ``"both"``.  The tile
+        materials name the tiles as ``.paa`` when only textures are written, else as ``.png``
+        (as Terrain Builder writes them).
 
     Material numbering: Terrain Builder's own numbering during generation depends on thread
     timing, but what it stores (and a WRP contains) is the set of names in use sorted
@@ -1043,6 +1050,7 @@ def generate_layers(settings: LayerSettings, satellite, mask, layers_cfg, out_di
         raise ValueError(f"image_format must be \"png\", \"paa\" or \"both\", not {image_format!r}")
     if "paa" in kinds:
         import paa as _paa
+    image_ext = ".paa" if kinds == ("paa",) else ".png"      # what the tile materials name
     out_dir = out_dir if out_dir is not None else settings.out_dir
     if out_dir is None:
         raise ValueError("no output directory (out_dir or LayerSettings.out_dir)")
@@ -1145,7 +1153,7 @@ def generate_layers(settings: LayerSettings, satellite, mask, layers_cfg, out_di
             used = [l if bits >> k & 1 else -1 for k, l in enumerate(slots)]
             name = rvmat_name(x, y, used)
             p = out / name
-            p.write_bytes(rvmat_text(settings, msk_grid, x, y, used, layer_set))
+            p.write_bytes(rvmat_text(settings, msk_grid, x, y, used, layer_set, image_ext))
             files.append(p)
             names[bits] = name
         return xy, files, (gj[ok_y], gi[ok_x], masks), names, slots
